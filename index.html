@@ -25,6 +25,9 @@
   .handchip{left:50%;bottom:64px;transform:translateX(-50%);font-size:11px;letter-spacing:.16em;opacity:0;transition:opacity .5s;
     background:rgba(10,8,20,.45);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:6px 14px;white-space:nowrap}
   .handchip.on{opacity:.85}
+  .handstat{left:26px;bottom:80px;font-size:11px;letter-spacing:.08em;opacity:0;transition:opacity .4s;max-width:70vw;line-height:1.5;
+    background:rgba(10,8,20,.55);border-radius:8px;padding:5px 10px}
+  .handstat.on{opacity:.9}
   .handbtn{left:26px;bottom:26px;pointer-events:auto;display:none;font:inherit;font-size:12px;letter-spacing:.16em;color:#fff;cursor:pointer;
     background:rgba(255,31,47,.18);border:1px solid rgba(255,80,90,.6);border-radius:999px;padding:10px 16px;min-height:44px}
   .handbtn.on{display:block}
@@ -51,6 +54,7 @@
 <div class="ui label" id="label"><div class="no" id="lno">WORK 01</div><div class="t" id="ltitle">作品名稱</div><div class="a" id="lauthor">作者姓名 ／ ZBrush</div></div>
 <div id="hand" aria-hidden="true"></div>
 <button class="ui handbtn" id="handbtn" type="button">開啟手勢感應</button>
+<div class="ui handstat" id="handstat"></div>
 <div class="ui handchip" id="handchip">手勢感應：張開手掌移動紅點，握拳＝點擊</div>
 <div class="ui hint" id="hint"><i></i><span id="hintText">點擊任一顆泡泡</span></div>
 
@@ -481,7 +485,8 @@ function loadTex(src,unit){return new Promise(r=>{const im=new Image();im.onload
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);r(t);};im.src=src;});}
 
 let W=1,H=1,asp=1;
-function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5);W=cv.width=Math.round(innerWidth*dpr);H=cv.height=Math.round(innerHeight*dpr);asp=W/H;gl.viewport(0,0,W,H);layout();}
+const TOUCH=matchMedia('(pointer:coarse)').matches;
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,TOUCH?1:1.5);W=cv.width=Math.round(innerWidth*dpr);H=cv.height=Math.round(innerHeight*dpr);asp=W/H;gl.viewport(0,0,W,H);layout();}
 
 // ---- field layout ----
 let rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(20261220);
@@ -490,10 +495,10 @@ for(let i=0;i<NB;i++)bubbles.push({model:0,style:0,bump:0,key:0,seed:rnd(),bx:0,
 let SWAY=1,SPAN=2,GRID={cols:6,rows:5,top:.32,bot:-.425},scrollX=0;
 const FLOW=.028;   // leftward stream speed (screen heights per second)
 function layout(){ // checkerboard: alternating black / red, 30 cells
-  const cols=asp>=1?6:5, rows=NB/cols;
-  const top=asp>=1?.32:.37, bot=asp>=1?-.425:-.44;
-  SPAN=asp+.36;                       // the band the bubbles stream through (a bit wider than the screen)
-  const cw=SPAN/cols, ch=(top-bot)/rows, r=Math.min(cw*.82,ch)*(asp>=1?.6:.5);
+  const cols=6, rows=NB/cols;
+  const top=asp>=1?.32:.36, bot=asp>=1?-.425:-.44;
+  SPAN=Math.max(asp+.36,cols*.2);                       // the band the bubbles stream through (a bit wider than the screen)
+  const cw=SPAN/cols, ch=(top-bot)/rows, r=Math.min(cw*.82,ch)*(asp>=1?.6:.55);
   SWAY=asp>=1?1:.5;
   GRID={cols,rows,top,bot};
   for(let i=0;i<NB;i++){
@@ -742,18 +747,29 @@ Promise.all([loadTex(MODEL_SRC,0),loadTex(SDF_SRC,1)]).then(()=>{
 // If any of that is missing, this quietly does nothing and mouse / touch keep working.
 const VER='0.10.14';
 const dot=document.getElementById('hand'), chip=document.getElementById('handchip');
-const btn=document.getElementById('handbtn'); let running=false;
+const btn=document.getElementById('handbtn'), stat=document.getElementById('handstat'); let running=false, statTimer=0;
+function say(msg,keep){stat.textContent='手勢感應：'+msg;stat.classList.add('on');clearTimeout(statTimer);if(!keep)statTimer=setTimeout(()=>stat.classList.remove('on'),9000);}
+const UA=navigator.userAgent, ANDROID=/Android/i.test(UA), INAPP=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK/i.test(UA);
 async function startHands(fromTap){
-  if(running||!navigator.mediaDevices?.getUserMedia) return;   // camera needs https (or a file opened on a computer)
+  if(running) return;
+  if(INAPP){ say('請用 Chrome 或 Safari 開啟這個網址（App 內建瀏覽器不能用鏡頭）',true); return; }
+  if(!navigator.mediaDevices?.getUserMedia){ say(location.protocol==='https:'?'這個瀏覽器不支援鏡頭':'需要用 https 網址開啟才能用鏡頭',true); return; }
+  say('開啟鏡頭中…',true);
   let stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false}); }
-  catch(e){ if(e&&e.name!=='NotFoundError'&&!fromTap) btn.classList.add('on'); return; }   // phones may need a tap first
+  catch(e){
+    const n=e&&e.name;
+    if(n==='NotFoundError'||n==='OverconstrainedError'){ say('找不到鏡頭',false); return; }
+    if(n==='NotAllowedError'){ say(fromTap?'鏡頭權限被拒絕，請到瀏覽器的網站設定允許「相機」後重新整理':'請點左下角按鈕開啟鏡頭',true); if(!fromTap) btn.classList.add('on'); return; }
+    if(n==='NotReadableError'){ say('鏡頭正被其他 App 使用，請關掉後重新整理',true); return; }
+    say('無法開啟鏡頭（'+(n||'錯誤')+'）',true); if(!fromTap) btn.classList.add('on'); return; }
   const video=document.createElement('video');
   video.setAttribute('playsinline',''); video.setAttribute('muted',''); video.playsInline=true; video.muted=true; video.autoplay=true; video.srcObject=stream;
   // iOS only runs a camera video that is in the page: keep it tiny and invisible
   video.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
   document.body.appendChild(video);
-  try{ await video.play(); }catch(e){ if(!fromTap) btn.classList.add('on'); stream.getTracks().forEach(t=>t.stop()); video.remove(); return; }
+  try{ await video.play(); }catch(e){ if(!fromTap){btn.classList.add('on');say('請點左下角按鈕開啟鏡頭',true);} stream.getTracks().forEach(t=>t.stop()); video.remove(); return; }
+  say('載入手勢模型中…',true);
   running=true; btn.classList.remove('on');
   let lm;
   try{
@@ -761,19 +777,24 @@ async function startHands(fromTap){
     const files=await V.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
     const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:1,
       minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.5});
-    try{ lm=await V.HandLandmarker.createFromOptions(files,opts('GPU')); }catch(e){ lm=await V.HandLandmarker.createFromOptions(files,opts('CPU')); }
-  }catch(e){ running=false; stream.getTracks().forEach(t=>t.stop()); video.remove(); return; }
+    // Android phones are more reliable on the CPU path; others try the GPU first
+    const first=ANDROID?'CPU':'GPU', second=ANDROID?'GPU':'CPU';
+    try{ lm=await V.HandLandmarker.createFromOptions(files,opts(first)); }catch(e){ lm=await V.HandLandmarker.createFromOptions(files,opts(second)); }
+    window.__mkCPU=()=>V.HandLandmarker.createFromOptions(files,opts('CPU'));
+  }catch(e){ say('手勢模型載入失敗，請確認網路後重新整理',true); running=false; stream.getTracks().forEach(t=>t.stop()); video.remove(); return; }
 
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  let sx=innerWidth/2, sy=innerHeight/2, fist=false, lastClick=0, seen=0, lastVT=-1, chipShown=false;
+  let errs=0, ready=false, sx=innerWidth/2, sy=innerHeight/2, fist=false, lastClick=0, seen=0, lastVT=-1, chipShown=false;
   function curled(L){ // fingers whose tip is folded back toward the wrist
     let n=0; for(const [tip,mcp] of [[8,5],[12,9],[16,13],[20,17]]) if(dist(L[tip],L[0])<dist(L[mcp],L[0])*1.3) n++; return n;
   }
   function tick(){
     requestAnimationFrame(tick);
     if(video.readyState<2||video.currentTime===lastVT) return; lastVT=video.currentTime;
-    let r; try{ r=lm.detectForVideo(video,performance.now()); }catch(e){ return; }
+    let r; try{ r=lm.detectForVideo(video,performance.now()); errs=0; }
+    catch(e){ if(++errs===15&&window.__mkCPU){ window.__mkCPU().then(x=>{lm=x;errs=0;}).catch(()=>say('手勢辨識無法在這台裝置執行',true)); } return; }
     const L=r.landmarks&&r.landmarks[0];
+    if(!ready){ ready=true; say('已就緒，請在鏡頭前舉起手掌',true); }
     if(!L){ if(++seen>8){ dot.classList.remove('on','fist'); } return; }
     seen=0;
     // palm centre, mirrored like a mirror; the middle 70% of the camera covers the whole screen
@@ -782,7 +803,7 @@ async function startHands(fromTap){
     sx+=(nx*innerWidth-sx)*.35; sy+=(ny*innerHeight-sy)*.35;
     dot.style.transform=`translate(${sx}px,${sy}px) scale(${fist?.78:1})`;
     dot.classList.add('on');
-    if(!chipShown){chipShown=true;chip.classList.add('on');setTimeout(()=>chip.classList.remove('on'),6000);}
+    if(!chipShown){chipShown=true;stat.classList.remove('on');chip.classList.add('on');setTimeout(()=>chip.classList.remove('on'),6000);}
     // the dot also acts as the hover pointer
     cv.dispatchEvent(new PointerEvent('pointermove',{clientX:sx,clientY:sy,bubbles:true}));
     const c=curled(L);
