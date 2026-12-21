@@ -76,6 +76,7 @@ uniform vec2 uHit;               // burst origin
 uniform vec2 uMouse; uniform float uHeroRot; uniform float uOp; uniform float uOpB;
 uniform sampler2D uModel; uniform sampler2D uSdf;
 
+float SS(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float h11(float n){return fract(sin(n)*43758.5453);}
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -99,7 +100,7 @@ vec2 spikeN(vec2 q,float t,float seed){
     vec2 v=g-jp; float al=dot(v,rd), ac=dot(v,pr);
     float len=.55+.2*hs+.05*sin(t*.7+hs*20.);
     float w=.22*clamp(1.-(al+len)/(2.*len),0.,1.);   // tapers to a point outward
-    if(abs(al)<len&&abs(ac)<w){float k=abs(ac)/w; acc+=(pr*sign(ac)*.95*sqrt(k)+rd*.25)*smoothstep(1.,.75,k)*smoothstep(len,len*.6,abs(al));}
+    if(abs(al)<len&&abs(ac)<w){float k=abs(ac)/w; acc+=(pr*sign(ac)*.95*sqrt(k)+rd*.25)*SS(1.,.75,k)*SS(len,len*.6,abs(al));}
   }
   return acc;
 }
@@ -107,10 +108,10 @@ vec2 atl(vec2 uv,float type){return vec2(clamp(uv.x,.002,.998)*.5+(type>.5?0.:.5
 float smin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 // studio environment for the glossy black liquid (broad soft boxes + crisp lines)
 vec3 env(vec3 r){
-  float top=smoothstep(.22,.4,r.y)*smoothstep(.98,.6,abs(r.x))*1.4;
-  float side=smoothstep(.52,.68,-r.x)*smoothstep(.7,.2,abs(r.y))*.85+smoothstep(.62,.78,r.x)*.4;
-  float line=smoothstep(.035,0.,abs(r.y-.18))*.55;
-  float floorL=smoothstep(.4,.9,-r.y)*.12;
+  float top=SS(.22,.4,r.y)*SS(.98,.6,abs(r.x))*1.4;
+  float side=SS(.52,.68,-r.x)*SS(.7,.2,abs(r.y))*.85+SS(.62,.78,r.x)*.4;
+  float line=SS(.035,0.,abs(r.y-.18))*.55;
+  float floorL=SS(.4,.9,-r.y)*.12;
   return vec3(.92,.95,1.)*(top+side+line+floorL);
 }
 // shading shared by field bubbles and hero membrane
@@ -122,7 +123,7 @@ vec3 shade(vec3 n,float type,vec2 lp,float seed,float t){
   vec3 ir=film(F*1.25+wn*.55+seed);
   if(type>.5){ // black-red glass bubble with blue-violet sheen
     float g=exp(-dot(lp-vec2(-.18,.22),lp-vec2(-.18,.22))*3.2);
-    float cau=exp(-pow((lp.y+.62)*4.,2.))*smoothstep(.9,.2,abs(lp.x));
+    float cau=exp(-((lp.y+.62)*4.)*((lp.y+.62)*4.))*SS(.9,.2,abs(lp.x));
     vec3 body=mix(vec3(.05,0.,.008),vec3(.72,.02,.035),g*.85)+vec3(.9,.06,.05)*cau*.55;
     body*=1.-F*.55;
     return body+ir*F*1.05+vec3(1.,.92,.95)*sp;
@@ -147,7 +148,7 @@ vec3 glass(vec3 under,vec3 n,float h,float type,vec2 lp,float seed,float t){
   vec3 c=mix(under*tint,s,op)+vec3(1.,.95,1.)*sp*(1.-op);
   if(type>.5){ // soap-film sheen: broad pink / cyan-blue bands on the upper and lower curve
     float wv=vn(lp*1.8+vec2(t*.18,seed*7.));
-    float band=smoothstep(.38,.8,abs(lp.y+(wv-.5)*.45))*smoothstep(.5,.85,wv+.25)+F*.5;
+    float band=SS(.38,.8,abs(lp.y+(wv-.5)*.45))*SS(.5,.85,wv+.25)+F*.5;
     float ph=lp.x*2.4+lp.y*1.4+wv*3.5+t*.25;
     vec3 bv=mix(vec3(.72,.38,1.),vec3(.22,.62,1.),.5+.5*sin(ph));
     c=c*(1.-band*.35)+bv*band*.55;
@@ -210,7 +211,7 @@ float heroD(vec2 p,vec2 c,float R,float S,float t){
     }
   }
   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))) dm=max(dm,L-S*.5);
-  return min(mix(dc,dm,uMorph),dm+(1.-smoothstep(.1,.6,uMorph))*S);
+  return min(mix(dc,dm,uMorph),dm+(1.-SS(.1,.6,uMorph))*S);
 }
 
 void main(){
@@ -219,9 +220,9 @@ void main(){
   // background
   // soft drifting light: black -> blue-violet -> lavender (reference image)
   vec2 bp=p*1.1; bp+=vec2(fbm(bp*.8+vec2(t*.035,0.)),fbm(bp*.8+vec2(3.1,-t*.03)))*1.3;
-  float lf=smoothstep(.26,.72,fbm(bp*.9+vec2(-t*.02,t*.015)));
-  vec3 col=mix(vec3(.025,.025,.05),vec3(.27,.26,.72),smoothstep(0.,.6,lf));
-  col=mix(col,vec3(.62,.52,.78),smoothstep(.55,1.,lf)*.75);
+  float lf=SS(.26,.72,fbm(bp*.9+vec2(-t*.02,t*.015)));
+  vec3 col=mix(vec3(.025,.025,.05),vec3(.27,.26,.72),SS(0.,.6,lf));
+  col=mix(col,vec3(.62,.52,.78),SS(.55,1.,lf)*.75);
   // flowing liquid-chrome contour lines (reference video 2), kept subtle
   vec2 cp=p*1.6; cp+=vec2(fbm(cp*.7+vec2(t*.05,1.7)),fbm(cp*.7+vec2(5.3,t*.04)))*1.6;
   float H=fbm(cp*.9+vec2(t*.02,0.));
@@ -248,19 +249,19 @@ void main(){
     float S=b.z*2.35;
     vec2 q=rot(q0,ang);
     vec2 uv=q/S+.5; uv.y=1.-uv.y;
-    float sty=e.w;                       // bubble style: 0 black spiky, 1 black-red
-    vec4 sd=texture2D(uSdf,atl(uv,b.w));   // b.w = which sculpture
+    float mdl=step(2.,b.w), sty=clamp(b.w-mdl*4.,0.,1.);   // b.w = sculpture*4 + style (0 black spiky .. 1 black-red)
+    vec4 sd=texture2D(uSdf,atl(uv,mdl));   // b.w = which sculpture
     float ds=dec(sd.r)*S;
     // clean outline distance (no spikes / droplets / noise) used only for the gooey bridges
     float dB=ds-S*.012;
-    if(dB<gd1){gd2=gd1;gA2=gA1;gd1=dB;gA1=vec4(cpos,b.z,e.w);}
-    else if(dB<gd2){gd2=dB;gA2=vec4(cpos,b.z,e.w);}
+    if(dB<gd1){gd2=gd1;gA2=gA1;gd1=dB;gA1=vec4(cpos,b.z,clamp(b.w-step(2.,b.w)*4.,0.,1.));}
+    else if(dB<gd2){gd2=dB;gA2=vec4(cpos,b.z,clamp(b.w-step(2.,b.w)*4.,0.,1.));}
     if(L0>b.z*1.9) continue;
     float nn=vn(q/S*3.2+vec2(tt*.3,e.x*20.));
     float d=ds-S*mix(.012+.022*nn,.014+.042*nn,sty);
     if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) d=max(d,.01);
     if(sty<.99){
-      d=smin(d,(spikeSDF(q/S,b.w,tt,e.x*40.)+sty*.06)*S,S*.012);
+      d=smin(d,(spikeSDF(q/S,mdl,tt,e.x*40.)+sty*.06)*S,S*.012);
       for(int k=0;k<2;k++){
         float fk=float(k);
         float a=e.x*20.+fk*3.1+tt*.2*(fk*2.-1.);
@@ -271,17 +272,17 @@ void main(){
     dReal=min(dReal,d);
     vec3 gcol=vec3(.55,.02,.05)*sty;
     col+=gcol*exp(-max(d,0.)/(b.z*.2))*step(0.,d)*.2*e.y*dim;
-    float a=smoothstep(px,-px,d)*e.y;
+    float a=SS(px,-px,d)*e.y;
     if(a>0.){
       float h=sqrt(clamp(-d/(b.z*.13),0.,1.));
       float ex=1.5/512.;
-      vec2 gr=vec2(dec(texture2D(uSdf,atl(uv+vec2(ex,0.),b.w)).r)-dec(sd.r),-(dec(texture2D(uSdf,atl(uv+vec2(0.,ex),b.w)).r)-dec(sd.r)))/ex;
+      vec2 gr=vec2(dec(texture2D(uSdf,atl(uv+vec2(ex,0.),mdl)).r)-dec(sd.r),-(dec(texture2D(uSdf,atl(uv+vec2(0.,ex),mdl)).r)-dec(sd.r)))/ex;
       gr=rot(gr,-ang);
       float rs=mix(.7,.5,sty);
       vec2 fq=q/S*2.6;fq+=vec2(vn(fq+tt*.15),vn(fq+4.-tt*.15))*1.2;
-      vec2 sk=sty<.99?spikeN(q/S*1.6,tt,e.x*40.)*smoothstep(.15,.6,h)*(1.-sty):vec2(0.);
+      vec2 sk=sty<.99?spikeN(q/S*1.6,tt,e.x*40.)*SS(.15,.6,h)*(1.-sty):vec2(0.);
       vec3 n=normalize(vec3(gr*(1.-h)*1.7+(vec2(vn(fq*1.5),vn(fq*1.5+7.))-.5)*rs+sk,1.));
-      vec4 m=texture2D(uModel,atl(uv,b.w))*step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+      vec4 m=texture2D(uModel,atl(uv,mdl))*step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
       vec3 under=mix(col,m.rgb,m.a);
       vec3 bc;
       if(sty<.01) bc=glass(under,n,h,0.,q/(b.z*1.25),e.x,tt);
@@ -304,7 +305,7 @@ void main(){
       float w=gd2/(gd1+gd2+1e-5), sty=mix(gA2.w,gA1.w,w);
       vec2 lp=(p-mix(gA2.xy,gA1.xy,w))/(gA1.z*1.25);
       vec3 bc=mix(glass(col,n,h,0.,lp,.5,t),glass(col,n,h,1.,lp,.5,t),sty);
-      col=mix(col,bc*dim,smoothstep(px,-px,dmm)*smoothstep(0.,px*2.,dReal));
+      col=mix(col,bc*dim,SS(px,-px,dmm)*SS(0.,px*2.,dReal));
     }
   }
 
@@ -318,7 +319,7 @@ void main(){
     vec2 muv=(q+par*.8)/S+.5; muv.y=1.-muv.y;
     vec4 m=texture2D(uModel,atl(muv,uHeroModel));
     float inQ=step(0.,muv.x)*step(muv.x,1.)*step(0.,muv.y)*step(muv.y,1.);
-    m.a*=inQ*smoothstep(.15,.6,uMorph);
+    m.a*=inQ*SS(.15,.6,uMorph);
     float sR=dec(texture2D(uSdf,atl(muv,uHeroModel)).r)*S;
     float sG=dec(texture2D(uSdf,atl(muv,uHeroModel)).g)*S;
 
@@ -340,14 +341,14 @@ void main(){
       hd=min(hd,length(g)-clamp(front/(R*.5),0.,1.)*.5);
       hd+=(vn(g*3.5)-.5)*.1;
       tear=hd*R/3.2;
-      burstMask=smoothstep(0.,.03,hd)*(1.-smoothstep(.85,1.,bk));
+      burstMask=SS(0.,.03,hd)*(1.-SS(.85,1.,bk));
       lace=exp(-abs(hd)/.03);
-      froth=smoothstep(.4,0.,hd)*step(0.,hd);
+      froth=SS(.4,0.,hd)*step(0.,hd);
     }
     float depth=clamp(-sG/(S*.22),0.,1.);
     float tend=fbm(q/S*4.+vec2(t*.15,0.))*.75+fbm(q/S*13.-t*.3)*.25;
     float wv=uWrap*1.45-(depth*.55+tend*.9);
-    float wrapMask=smoothstep(-.02,.03,wv);
+    float wrapMask=SS(-.02,.03,wv);
     float membrane=cov*burstMask*wrapMask;
 
     // membrane normal from a dome over the distance field
@@ -361,10 +362,10 @@ void main(){
     if(uHeroType<.5){
       vec2 fw=q/S*1.9;fw+=vec2(fbm(fw+tt*.12),fbm(fw+5.2-tt*.1))*1.2;
       float e3=.04,f0=fbm(fw*1.6),fx=fbm((fw+vec2(e3,0.))*1.6),fy=fbm((fw+vec2(0.,e3))*1.6);
-      n=normalize(n+vec3(-(fx-f0)/e3,-(fy-f0)/e3,0.)*.8*smoothstep(0.,.35,h0));
-      n=normalize(n+vec3(spikeN(q/S*1.6,tt,0.),0.)*smoothstep(.15,.6,h0));
+      n=normalize(n+vec3(-(fx-f0)/e3,-(fy-f0)/e3,0.)*.8*SS(0.,.35,h0));
+      n=normalize(n+vec3(spikeN(q/S*1.6,tt,0.),0.)*SS(.15,.6,h0));
     } else n=normalize(n+vec3(rip*.9,0.));
-    float inside=smoothstep(px,-px,d);
+    float inside=SS(px,-px,d);
 
     // what is under the membrane
     vec3 under=mix(col,m.rgb,m.a);
@@ -376,7 +377,7 @@ void main(){
     float F=pow(1.-n.z,2.2);
     // visible sculpture silhouette inside the bubble
     float rim=exp(-abs(sR)/(S*.007));
-    rim*=smoothstep(.15,.6,uMorph);
+    rim*=SS(.15,.6,uMorph);
     vec3 rimC=uHeroType>.5?vec3(1.,.28,.32):vec3(.7,.6,1.);
     vec3 wrapped=glass(under,n,h0,uHeroType,q/(R*1.25),.37,tt);
     float edgeI=pow(1.-h0,2.2)*(.6+.4*rip.x*2.);
@@ -395,24 +396,24 @@ void main(){
       vec3 rb=.5+.5*cos(6.2832*(mv*2.6+sk*.9+t*.05+vec3(0.,.33,.67)));
       rb=pow(rb,vec3(1.3))*1.15;
       if(uHeroType<.5) rb=vec3(dot(rb,vec3(.3,.45,.25)))*vec3(.95,.97,1.);
-      vec3 filmC=under*.2+rb*(.3+.8*smoothstep(.3,.7,mv));
-      filmC=mix(filmC,under*.55+vec3(.06),smoothstep(.5,.3,mv)*.55);   // clear patches
+      vec3 filmC=under*.2+rb*(.3+.8*SS(.3,.7,mv));
+      filmC=mix(filmC,under*.55+vec3(.06),SS(.5,.3,mv)*.55);   // clear patches
       if(froth>0.){
         vec2 fg=q/R*48.; vec2 fc=floor(fg); float f1=1.;
         for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
           vec2 cc=fc+vec2(float(i),float(j));
           f1=min(f1,length(fg-cc-.5-(vec2(h21(cc+2.2),h21(cc+6.6))-.5)*.7));
         }
-        float bub=smoothstep(.07,0.,abs(f1-.24));
+        float bub=SS(.07,0.,abs(f1-.24));
         vec3 frothC=(uHeroType>.5?vec3(.88,.92,.6):vec3(.85))*(.3+bub*.95);
         filmC=mix(filmC,frothC,froth*.85);
       }
-      wrapped=mix(wrapped,filmC,smoothstep(0.,.08,bk));
+      wrapped=mix(wrapped,filmC,SS(0.,.08,bk));
     }
 
     vec3 bare=under;
     vec3 hc=mix(bare,wrapped,membrane*inside);
-    hc+=(uHeroType>.5?vec3(1.,.97,.8):vec3(.95))*lace*.85*inside*smoothstep(1.,.7,bk)*step(.0001,bk);
+    hc+=(uHeroType>.5?vec3(1.,.97,.8):vec3(.95))*lace*.85*inside*SS(1.,.7,bk)*step(.0001,bk);
     // outer glow follows membrane
     float og=exp(-max(d,0.)/(R*.12))*(1.-inside)*membrane;
     vec3 gcol=uHeroType>.5?vec3(.75,.03,.06):vec3(0.);
@@ -438,13 +439,13 @@ void main(){
         float tr=length(o-uHit)-front+(fbm((o-c)/R*4.+3.)-.5)*R*.55;
         if(dmem>0.||tr>0.) continue;
         float age=-tr/(R*1.1);
-        float dens=exp(-age*2.2)*(1.-smoothstep(.7,1.,uBurst));
+        float dens=exp(-age*2.2)*(1.-SS(.7,1.,uBurst));
         float sc=uRes.y*(.085+.05*fl);
         vec2 g=o*sc; vec2 cell=floor(g); vec2 f=fract(g)-.5;
         float hh=h21(cell+fl*17.);
         vec2 jit=vec2(h21(cell+3.1),h21(cell+9.7))-.5;
         float rr=length(f-jit*.4);
-        float dt=(smoothstep(.07,0.,abs(rr-.17))+smoothstep(.06,0.,rr-.0)*.0+smoothstep(.05,0.,length(f-jit*.4+vec2(.07,-.07)))*.8)*step(1.-dens*.35,hh);
+        float dt=(SS(.07,0.,abs(rr-.17))+SS(.06,0.,rr-.0)*.0+SS(.05,0.,length(f-jit*.4+vec2(.07,-.07)))*.8)*step(1.-dens*.35,hh);
         vec3 pc=vec3(.95,.96,.9);
         
 
@@ -724,7 +725,8 @@ function frame(ms){
   for(let i=0;i<NB;i++){const b=bubbles[i];b.hover=lerp(b.hover,i===hov?1:0,.15);
     b.r=b.base*(1+b.hover*.12+b.bump*.16)*(1-st.focus*.08);
     const q=pos(b,now);const hidden=(i===st.idx&&st.mode!=='field');
-    fB.set([q[0]*(1-st.focus*.06),(q[1]+b.bump*.012)*(1-st.focus*.06),hidden?0:b.r,b.model],i*4);fE.set([b.seed,1,b.hover+b.bump*.8,b.style],i*4);}
+    const sty=Number.isFinite(b.style)?Math.min(1,Math.max(0,b.style)):b.model;
+    fB.set([q[0]*(1-st.focus*.06),(q[1]+b.bump*.012)*(1-st.focus*.06),hidden?0:b.r,b.model*4+sty],i*4);fE.set([b.seed,1,b.hover+(b.bump||0)*.8,0],i*4);}
   gl.uniform2f(U.uRes,W,H);gl.uniform1f(U.uTime,now);
   gl.uniform4fv(U.uB,fB);gl.uniform4fv(U.uE,fE);
   gl.uniform1f(U.uFocus,st.focus);gl.uniform4fv(U.uHero,st.hero);gl.uniform1f(U.uHeroType,st.type||0);gl.uniform1f(U.uHeroModel,st.model||0);
@@ -759,7 +761,7 @@ async function startHands(fromTap){
   try{ stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false}); }
   catch(e){
     const n=e&&e.name;
-    if(n==='NotFoundError'||n==='OverconstrainedError'){ say('找不到鏡頭',false); return; }
+    if(n==='NotFoundError'||n==='OverconstrainedError'){ stat.classList.remove('on'); return; }   // no camera: stay quiet
     if(n==='NotAllowedError'){ say(fromTap?'鏡頭權限被拒絕，請到瀏覽器的網站設定允許「相機」後重新整理':'請點左下角按鈕開啟鏡頭',true); if(!fromTap) btn.classList.add('on'); return; }
     if(n==='NotReadableError'){ say('鏡頭正被其他 App 使用，請關掉後重新整理',true); return; }
     say('無法開啟鏡頭（'+(n||'錯誤')+'）',true); if(!fromTap) btn.classList.add('on'); return; }
