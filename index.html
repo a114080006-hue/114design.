@@ -739,6 +739,8 @@ function frame(ms){
   if(!window.__manual)requestAnimationFrame(frame);
 }
 window.__render=frame; window.__st=st; window.__pickAt=(x,y)=>{};
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();},false);
+cv.addEventListener('webglcontextrestored',()=>{location.reload();},false);
 Promise.all([loadTex(MODEL_SRC,0),loadTex(SDF_SRC,1)]).then(()=>{
   gl.uniform1i(U.uModel,0);gl.uniform1i(U.uSdf,1);
   resize();addEventListener('resize',resize);requestAnimationFrame(frame);});
@@ -779,9 +781,9 @@ async function startHands(fromTap){
     const files=await V.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
     const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:d},runningMode:'VIDEO',numHands:1,
       minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.5});
-    // Android phones are more reliable on the CPU path; others try the GPU first
-    const first=ANDROID?'CPU':'GPU', second=ANDROID?'GPU':'CPU';
-    try{ lm=await V.HandLandmarker.createFromOptions(files,opts(first)); }catch(e){ lm=await V.HandLandmarker.createFromOptions(files,opts(second)); }
+    // CPU path everywhere: MediaPipe's GPU path fights the bubble renderer for the graphics chip
+    // (on iPad/iPhone it turned every bubble the same red), and one hand is light enough for the CPU
+    lm=await V.HandLandmarker.createFromOptions(files,opts('CPU'));
     window.__mkCPU=()=>V.HandLandmarker.createFromOptions(files,opts('CPU'));
   }catch(e){ say('手勢模型載入失敗，請確認網路後重新整理',true); running=false; stream.getTracks().forEach(t=>t.stop()); video.remove(); return; }
 
