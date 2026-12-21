@@ -115,44 +115,49 @@ vec3 env(vec3 r){
   return vec3(.92,.95,1.)*(top+side+line+floorL);
 }
 // shading shared by field bubbles and hero membrane
+// both looks are always computed and blended by k (0 = glossy black liquid, 1 = black-red glass).
+// No branching on the style: some phone/tablet graphics chips got that branch wrong.
 vec3 shade(vec3 n,float type,vec2 lp,float seed,float t){
+  float k=clamp(type,0.,1.);
   float F=pow(1.-clamp(n.z,0.,1.),2.2);
   vec3 L1=normalize(vec3(-.45,.55,.7)),L2=normalize(vec3(.6,-.35,.72));
   float sp=pow(max(dot(n,L1),0.),46.)*1.3+pow(max(dot(n,L2),0.),18.)*.18;
   float wn=fbm(lp*2.2+vec2(seed*7.,t*.35));
   vec3 ir=film(F*1.25+wn*.55+seed);
-  if(type>.5){ // black-red glass bubble with blue-violet sheen
-    float g=exp(-dot(lp-vec2(-.18,.22),lp-vec2(-.18,.22))*3.2);
-    float cau=exp(-((lp.y+.62)*4.)*((lp.y+.62)*4.))*SS(.9,.2,abs(lp.x));
-    vec3 body=mix(vec3(.05,0.,.008),vec3(.72,.02,.035),g*.85)+vec3(.9,.06,.05)*cau*.55;
-    body*=1.-F*.55;
-    return body+ir*F*1.05+vec3(1.,.92,.95)*sp;
-  } else {     // glossy black liquid (reference video 1)
-    vec3 r=vec3(2.*n.z*n.xy,2.*n.z*n.z-1.);
-    float Rf=.07+.93*pow(1.-clamp(n.z,0.,1.),2.2);
-    float sp2=pow(max(dot(n,L1),0.),160.)*2.4;
-    return vec3(.004)+env(r)*Rf+vec3(1.)*sp2;
-  }
+  // black-red glass with blue-violet sheen
+  float g=exp(-dot(lp-vec2(-.18,.22),lp-vec2(-.18,.22))*3.2);
+  float cy=(lp.y+.62)*4.;
+  float cau=exp(-cy*cy)*SS(.9,.2,abs(lp.x));
+  vec3 body=mix(vec3(.05,0.,.008),vec3(.72,.02,.035),g*.85)+vec3(.9,.06,.05)*cau*.55;
+  body*=1.-F*.55;
+  vec3 red=body+ir*F*1.05+vec3(1.,.92,.95)*sp;
+  // glossy black liquid (reference video 1)
+  vec3 r=vec3(2.*n.z*n.xy,2.*n.z*n.z-1.);
+  float Rf=.07+.93*pow(1.-clamp(n.z,0.,1.),2.2);
+  float sp2=pow(max(dot(n,L1),0.),160.)*2.4;
+  vec3 blk=vec3(.004)+env(r)*Rf+vec3(1.)*sp2;
+  return mix(blk,red,k);
 }
 
 vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c*v.y);}
 // translucent membrane: ~68% see-through near the middle, denser toward the edge
 vec3 glass(vec3 under,vec3 n,float h,float type,vec2 lp,float seed,float t){
+  float k=clamp(type,0.,1.);
   float F=pow(1.-clamp(n.z,0.,1.),2.2);
-  float o0=type>.5?uOp:uOpB;
+  float o0=mix(uOpB,uOp,k);
   float op=clamp(o0+(pow(1.-h,1.6)*.6+F*.35)*(1.-o0)/.68,0.,1.);
-  vec3 s=shade(n,type,lp,seed,t);
-  vec3 tint=type>.5?vec3(1.,.66,.7):vec3(.8);
+  vec3 s=shade(n,k,lp,seed,t);
+  vec3 tint=mix(vec3(.8),vec3(1.,.66,.7),k);
   vec3 L1=normalize(vec3(-.45,.55,.7));
-  float sp=pow(max(dot(n,L1),0.),type>.5?46.:110.)*(type>.5?1.1:1.8);
+  float dl=max(dot(n,L1),0.);
+  float sp=mix(pow(dl,110.)*1.8,pow(dl,46.)*1.1,k);
   vec3 c=mix(under*tint,s,op)+vec3(1.,.95,1.)*sp*(1.-op);
-  if(type>.5){ // soap-film sheen: broad pink / cyan-blue bands on the upper and lower curve
-    float wv=vn(lp*1.8+vec2(t*.18,seed*7.));
-    float band=SS(.38,.8,abs(lp.y+(wv-.5)*.45))*SS(.5,.85,wv+.25)+F*.5;
-    float ph=lp.x*2.4+lp.y*1.4+wv*3.5+t*.25;
-    vec3 bv=mix(vec3(.72,.38,1.),vec3(.22,.62,1.),.5+.5*sin(ph));
-    c=c*(1.-band*.35)+bv*band*.55;
-  }
+  // soap-film sheen on the red style only: broad pink / cyan-blue bands
+  float wv=vn(lp*1.8+vec2(t*.18,seed*7.));
+  float band=(SS(.38,.8,abs(lp.y+(wv-.5)*.45))*SS(.5,.85,wv+.25)+F*.5)*k;
+  float ph=lp.x*2.4+lp.y*1.4+wv*3.5+t*.25;
+  vec3 bv=mix(vec3(.72,.38,1.),vec3(.22,.62,1.),.5+.5*sin(ph));
+  c=c*(1.-band*.35)+bv*band*.55;
   return c;
 }
 // field bubble radius at a direction
@@ -285,9 +290,7 @@ void main(){
       vec4 m=texture2D(uModel,atl(uv,mdl))*step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
       vec3 under=mix(col,m.rgb,m.a);
       vec3 bc;
-      if(sty<.01) bc=glass(under,n,h,0.,q/(b.z*1.25),e.x,tt);
-      else if(sty>.99) bc=glass(under,n,h,1.,q/(b.z*1.25),e.x,tt);
-      else bc=mix(glass(under,n,h,0.,q/(b.z*1.25),e.x,tt),glass(under,n,h,1.,q/(b.z*1.25),e.x,tt),sty);
+      bc=glass(under,n,h,sty,q/(b.z*1.25),e.x,tt);
       bc*=1.+e.z*.3;
       col=mix(col,bc*dim,a);
     }
@@ -304,7 +307,7 @@ void main(){
       vec3 n=normalize(vec3(pp*sign(sd)*(1.-h)*1.6,1.));
       float w=gd2/(gd1+gd2+1e-5), sty=mix(gA2.w,gA1.w,w);
       vec2 lp=(p-mix(gA2.xy,gA1.xy,w))/(gA1.z*1.25);
-      vec3 bc=mix(glass(col,n,h,0.,lp,.5,t),glass(col,n,h,1.,lp,.5,t),sty);
+      vec3 bc=glass(col,n,h,sty,lp,.5,t);
       col=mix(col,bc*dim,SS(px,-px,dmm)*SS(0.,px*2.,dReal));
     }
   }
@@ -738,7 +741,19 @@ function frame(ms){
   window.__frameHook&&window.__frameHook(now);
   if(!window.__manual)requestAnimationFrame(frame);
 }
-window.__render=frame; window.__st=st; window.__pickAt=(x,y)=>{};
+window.__render=frame; window.__st=st;
+if(/[?&]debug/.test(location.search)){
+  const box=document.createElement('pre');
+  box.style.cssText='position:fixed;left:8px;top:90px;z-index:9;margin:0;padding:8px;font:11px/1.4 monospace;color:#0f0;background:rgba(0,0,0,.75);max-width:60vw;white-space:pre-wrap;pointer-events:none';
+  document.body.appendChild(box);
+  const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+  const info='GPU: '+(dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER))+'\nmaxFragUniformVec: '+gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)+'  highp: '+gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision;
+  setInterval(()=>{
+    const rows=[];for(let i=0;i<6;i++){const b=bubbles[i];const g=gl.getUniform(pr,gl.getUniformLocation(pr,'uB['+i+']'));
+      rows.push(i+': model '+b.model+' style '+(+b.style).toFixed(2)+'  gpu.w '+(g?(+g[3]).toFixed(2):'?'));}
+    box.textContent=info+'\nopR '+(+gl.getUniform(pr,U.uOp)).toFixed(2)+' opB '+(+gl.getUniform(pr,U.uOpB)).toFixed(2)+'  wave '+waveClock.toFixed(1)+'  mode '+st.mode+'\n'+rows.join('\n');
+  },500);
+} window.__pickAt=(x,y)=>{};
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();},false);
 cv.addEventListener('webglcontextrestored',()=>{location.reload();},false);
 Promise.all([loadTex(MODEL_SRC,0),loadTex(SDF_SRC,1)]).then(()=>{
