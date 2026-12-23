@@ -6,16 +6,16 @@
 <title>變形蟲 MUTANT — ZBrush 建模設計展</title>
 <meta name="claude:search" content="An interactive online exhibition prototype for a ZBrush sculpture show themed on amoebas. Dark field of floating black spiky liquid bubbles and black-red iridescent glass bubbles; click one to bring it forward, click again to burst it and reveal the sculpture, then click to let black venom wrap it back into a bubble. WebGL shader, glossy liquid look.">
 <style>
-  html,body{margin:0;height:100%;background:#050304;overflow:hidden;
-    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#f3e9ee}
+  html,body{margin:0;height:100%;background:#e9e4f6;overflow:hidden;
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#1c1430}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:default}
   .ui{position:fixed;pointer-events:none;z-index:2}
   .brand{top:26px;left:30px;letter-spacing:.32em;font-size:11px;line-height:1.9;opacity:.85}
   .brand b{display:block;font-size:22px;letter-spacing:.18em;font-weight:800;
-    background:linear-gradient(90deg,#ff3b4a,#c58bff 55%,#6fa8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    background:linear-gradient(90deg,#d0101f,#7a2bd6 55%,#2a5fd8);-webkit-background-clip:text;background-clip:text;color:transparent}
   .count{top:30px;right:32px;font-size:11px;letter-spacing:.3em;opacity:.6;text-align:right}
-  .snd{top:52px;right:26px;pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.2em;color:#f3e9ee;
-    background:rgba(10,8,20,.35);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 14px;min-height:34px;cursor:pointer}
+  .snd{top:52px;right:26px;pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.2em;color:#1c1430;
+    background:rgba(255,255,255,.45);border:1px solid rgba(28,20,48,.25);border-radius:999px;padding:8px 14px;min-height:34px;cursor:pointer}
   .snd[aria-pressed=false]{opacity:.5}
   #hand{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;z-index:3;pointer-events:none;
     background:radial-gradient(circle at 40% 35%,#ff8a8a,#ff1f2f 55%,#b0000c);box-shadow:0 0 18px 4px rgba(255,30,45,.65),0 0 0 2px rgba(255,255,255,.55);
@@ -23,16 +23,16 @@
   #hand.on{opacity:1}
   #hand.fist{box-shadow:0 0 26px 8px rgba(255,30,45,.9),0 0 0 3px #fff}
   .handchip{left:50%;bottom:64px;transform:translateX(-50%);font-size:11px;letter-spacing:.16em;opacity:0;transition:opacity .5s;
-    background:rgba(10,8,20,.45);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:6px 14px;white-space:nowrap}
+    background:rgba(255,255,255,.55);border:1px solid rgba(28,20,48,.18);border-radius:999px;padding:6px 14px;white-space:nowrap}
   .handchip.on{opacity:.85}
   .handstat{left:26px;bottom:80px;font-size:11px;letter-spacing:.08em;opacity:0;transition:opacity .4s;max-width:70vw;line-height:1.5;
-    background:rgba(10,8,20,.55);border-radius:8px;padding:5px 10px}
+    background:rgba(255,255,255,.6);border-radius:8px;padding:5px 10px}
   .handstat.on{opacity:.9}
-  .handbtn{left:26px;bottom:26px;pointer-events:auto;display:none;font:inherit;font-size:12px;letter-spacing:.16em;color:#fff;cursor:pointer;
-    background:rgba(255,31,47,.18);border:1px solid rgba(255,80,90,.6);border-radius:999px;padding:10px 16px;min-height:44px}
+  .handbtn{left:26px;bottom:26px;pointer-events:auto;display:none;font:inherit;font-size:12px;letter-spacing:.16em;color:#a00012;cursor:pointer;
+    background:rgba(255,255,255,.6);border:1px solid rgba(255,80,90,.6);border-radius:999px;padding:10px 16px;min-height:44px}
   .handbtn.on{display:block}
-  .handbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
-  .snd:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .handbtn:focus-visible{outline:2px solid #1c1430;outline-offset:2px}
+  .snd:focus-visible{outline:2px solid #1c1430;outline-offset:2px}
   .hint{bottom:34px;left:50%;transform:translateX(-50%);font-size:13px;letter-spacing:.24em;
     opacity:.8;transition:opacity .4s;white-space:nowrap}
   .hint i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff2d3d;margin-right:12px;
@@ -76,6 +76,8 @@ uniform vec2 uHit;               // burst origin
 uniform vec2 uMouse; uniform float uHeroRot; uniform float uOp; uniform float uOpB;
 uniform sampler2D uModel; uniform sampler2D uSdf;
 
+float P(float x,float y){return pow(max(x,0.),y);}
+vec3 P(vec3 x,vec3 y){return pow(max(x,vec3(0.)),y);}
 float SS(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float h11(float n){return fract(sin(n)*43758.5453);}
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -119,9 +121,9 @@ vec3 env(vec3 r){
 // No branching on the style: some phone/tablet graphics chips got that branch wrong.
 vec3 shade(vec3 n,float type,vec2 lp,float seed,float t){
   float k=clamp(type,0.,1.);
-  float F=pow(1.-clamp(n.z,0.,1.),2.2);
+  float F=P(1.-clamp(n.z,0.,1.),2.2);
   vec3 L1=normalize(vec3(-.45,.55,.7)),L2=normalize(vec3(.6,-.35,.72));
-  float sp=pow(max(dot(n,L1),0.),46.)*1.3+pow(max(dot(n,L2),0.),18.)*.18;
+  float sp=P(max(dot(n,L1),0.),46.)*1.3+P(max(dot(n,L2),0.),18.)*.18;
   float wn=fbm(lp*2.2+vec2(seed*7.,t*.35));
   vec3 ir=film(F*1.25+wn*.55+seed);
   // black-red glass with blue-violet sheen
@@ -133,8 +135,8 @@ vec3 shade(vec3 n,float type,vec2 lp,float seed,float t){
   vec3 red=body+ir*F*1.05+vec3(1.,.92,.95)*sp;
   // glossy black liquid (reference video 1)
   vec3 r=vec3(2.*n.z*n.xy,2.*n.z*n.z-1.);
-  float Rf=.07+.93*pow(1.-clamp(n.z,0.,1.),2.2);
-  float sp2=pow(max(dot(n,L1),0.),160.)*2.4;
+  float Rf=.07+.93*P(1.-clamp(n.z,0.,1.),2.2);
+  float sp2=P(max(dot(n,L1),0.),160.)*2.4;
   vec3 blk=vec3(.004)+env(r)*Rf+vec3(1.)*sp2;
   return mix(blk,red,k);
 }
@@ -143,14 +145,14 @@ vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(c*v.x-s*v.y,s*v.x+c
 // translucent membrane: ~68% see-through near the middle, denser toward the edge
 vec3 glass(vec3 under,vec3 n,float h,float type,vec2 lp,float seed,float t){
   float k=clamp(type,0.,1.);
-  float F=pow(1.-clamp(n.z,0.,1.),2.2);
+  float F=P(1.-clamp(n.z,0.,1.),2.2);
   float o0=mix(uOpB,uOp,k);
-  float op=clamp(o0+(pow(1.-h,1.6)*.6+F*.35)*(1.-o0)/.68,0.,1.);
+  float op=clamp(o0+(P(1.-h,1.6)*.6+F*.35)*(1.-o0)/.68,0.,1.);
   vec3 s=shade(n,k,lp,seed,t);
   vec3 tint=mix(vec3(.8),vec3(1.,.66,.7),k);
   vec3 L1=normalize(vec3(-.45,.55,.7));
   float dl=max(dot(n,L1),0.);
-  float sp=mix(pow(dl,110.)*1.8,pow(dl,46.)*1.1,k);
+  float sp=mix(P(dl,110.)*1.8,P(dl,46.)*1.1,k);
   vec3 c=mix(under*tint,s,op)+vec3(1.,.95,1.)*sp*(1.-op);
   // soap-film sheen on the red style only: broad pink / cyan-blue bands
   float wv=vn(lp*1.8+vec2(t*.18,seed*7.));
@@ -165,8 +167,8 @@ float bubbleR(vec2 dir,float ang,float r,float type,float seed,float t){
   float w=(vn(dir*1.4+vec2(t*.55,seed*13.))-.5)*.16+(vn(dir*2.8+vec2(seed*5.,t*.8))-.5)*.07;
   if(type<.5){
     float m=vn(dir*1.7+vec2(seed*3.,t*.3));
-    float s=pow(max(0.,sin(ang*7.+seed*20.+t*.4+m*3.)),14.)*.55*m
-           +pow(max(0.,sin(ang*11.-seed*9.-t*.3)),22.)*.35*(1.-m);
+    float s=P(max(0.,sin(ang*7.+seed*20.+t*.4+m*3.)),14.)*.55*m
+           +P(max(0.,sin(ang*11.-seed*9.-t*.3)),22.)*.35*(1.-m);
     w+=s;
   }
   return r*(1.+w);
@@ -219,24 +221,29 @@ float heroD(vec2 p,vec2 c,float R,float S,float t){
   return min(mix(dc,dm,uMorph),dm+(1.-SS(.1,.6,uMorph))*S);
 }
 
+// pastel loop: pink, lavender, periwinkle, sky, aqua, mint, cream, white
+vec3 auroraStop(float i){
+  if(i<.5) return vec3(1.,.76,.93); if(i<1.5) return vec3(.86,.74,1.); if(i<2.5) return vec3(.68,.71,.99);
+  if(i<3.5) return vec3(.58,.80,.99); if(i<4.5) return vec3(.60,1.,.95); if(i<5.5) return vec3(.72,1.,.86);
+  if(i<6.5) return vec3(1.,1.,.88); return vec3(1.,.97,1.);
+}
+vec3 aurora(float x){
+  float k=fract(x)*8.; float i0=floor(k); float f=k-i0; f=f*f*(3.-2.*f);
+  return mix(auroraStop(i0),auroraStop(mod(i0+1.,8.)),f);
+}
 void main(){
   vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
   float px=1.5/uRes.y, t=uTime;
   // background
-  // soft drifting light: black -> blue-violet -> lavender (reference image)
-  vec2 bp=p*1.1; bp+=vec2(fbm(bp*.8+vec2(t*.035,0.)),fbm(bp*.8+vec2(3.1,-t*.03)))*1.3;
-  float lf=SS(.26,.72,fbm(bp*.9+vec2(-t*.02,t*.015)));
-  vec3 col=mix(vec3(.025,.025,.05),vec3(.27,.26,.72),SS(0.,.6,lf));
-  col=mix(col,vec3(.62,.52,.78),SS(.55,1.,lf)*.75);
-  // flowing liquid-chrome contour lines (reference video 2), kept subtle
-  vec2 cp=p*1.6; cp+=vec2(fbm(cp*.7+vec2(t*.05,1.7)),fbm(cp*.7+vec2(5.3,t*.04)))*1.6;
-  float H=fbm(cp*.9+vec2(t*.02,0.));
-  float ridge=pow(1.-abs(fract(H*18.)-.5)*2.,6.);
-  float glint=pow(.5+.5*sin(H*40.+p.x*3.-t*.4),10.);
-  col=col*(.8+.25*ridge)+vec3(.85,.85,1.)*ridge*(.04+.3*glint)*(.3+lf*.7);
-  col*=1.-.3*dot(p,p);
-  // film grain
-  col+=(h21(floor(gl_FragCoord.xy)+fract(t*7.)*113.)-.5)*.09*(.4+lf);
+  // aurora-style holographic bands (reference video): wavy arcs of pastel colour that sweep and ripple
+  vec2 ua=p;
+  ua.x+=.07*sin(ua.y*5.+t*.5+sin(ua.x*1.5+t*.3))*1.2;
+  ua.y+=.04*sin(ua.x*3.+t*.4)*1.2;
+  ua.x+=(fbm(p*vec2(1.5,1.2)+vec2(t*.04,0.))-.5)*.75;
+  ua.y+=(fbm(p*vec2(1.5,1.2)+vec2(5.,-t*.04))-.5)*.5;
+  float av=length(ua-vec2(.75,-.55))*.62-t*.02;
+  vec3 col=aurora(av);
+  col=mix(col,col*vec3(.92,.94,1.),uFocus*.6);             // calm the backdrop while a work is open
   vec2 par=uMouse*.012;
 
   // ----- field bubbles -----
@@ -279,7 +286,7 @@ void main(){
     col+=gcol*exp(-max(d,0.)/(b.z*.2))*step(0.,d)*.2*e.y*dim;
     float a=SS(px,-px,d)*e.y;
     if(a>0.){
-      float h=sqrt(clamp(-d/(b.z*.13),0.,1.));
+      float h=min(sqrt(clamp(-d/(b.z*.13),0.,1.)),1.);
       float ex=1.5/512.;
       vec2 gr=vec2(dec(texture2D(uSdf,atl(uv+vec2(ex,0.),mdl)).r)-dec(sd.r),-(dec(texture2D(uSdf,atl(uv+vec2(0.,ex),mdl)).r)-dec(sd.r)))/ex;
       gr=rot(gr,-ang);
@@ -303,7 +310,7 @@ void main(){
     if(dmm<0.&&length(gA1.xy-gA2.xy)<gA1.z*4.){
       vec2 ax=normalize(gA2.xy-gA1.xy+1e-5), pp=vec2(-ax.y,ax.x);
       float sd=dot(p-gA1.xy,pp);
-      float h=sqrt(clamp(-dmm/(kr*.5),0.,1.));
+      float h=min(sqrt(clamp(-dmm/(kr*.5),0.,1.)),1.);
       vec3 n=normalize(vec3(pp*sign(sd)*(1.-h)*1.6,1.));
       float w=gd2/(gd1+gd2+1e-5), sty=mix(gA2.w,gA1.w,w);
       vec2 lp=(p-mix(gA2.xy,gA1.xy,w))/(gA1.z*1.25);
@@ -331,7 +338,7 @@ void main(){
     float tear=1.,burstMask=1.,lace=0.,froth=0.,bk=uBurst;
     if(bk>0.){
       // round holes open in the film, spreading outward from the click point
-      float front=pow(bk,.8)*R*3.2;
+      float front=P(bk,.8)*R*3.2;
       vec2 g=(p-uHit)/R*3.2; vec2 gc=floor(g); float hd=1e3;
       for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
         vec2 cc=gc+vec2(float(i),float(j));
@@ -357,9 +364,9 @@ void main(){
     // membrane normal from a dome over the distance field
     float T=R*.13;
     float e2=R*.008;
-    float h0=sqrt(clamp(-d/T,0.,1.));
-    float hx=sqrt(clamp(-heroD(p+vec2(e2,0.),c,R,S,tt)/T,0.,1.));
-    float hy=sqrt(clamp(-heroD(p+vec2(0.,e2),c,R,S,tt)/T,0.,1.));
+    float h0=min(sqrt(clamp(-d/T,0.,1.)),1.);
+    float hx=min(sqrt(clamp(-heroD(p+vec2(e2,0.),c,R,S,tt)/T,0.,1.)),1.);
+    float hy=min(sqrt(clamp(-heroD(p+vec2(0.,e2),c,R,S,tt)/T,0.,1.)),1.);
     vec3 n=normalize(vec3(-(hx-h0)/e2*T*.55,-(hy-h0)/e2*T*.55,1.));
     vec2 rip=vec2(fbm(q/R*2.6+vec2(tt*.25,1.)),fbm(q/R*2.6+vec2(5.,-tt*.2)))-.5;
     if(uHeroType<.5){
@@ -377,13 +384,13 @@ void main(){
     float hg=exp(-dot(q/R-vec2(-.25,.3),q/R-vec2(-.25,.3))*1.2);
     if(uHeroType>.5) trans=under*vec3(.4,.045,.07)*(.6+.7*hg)+vec3(.06,0.,.012)*(1.-hg);
     else trans=under*vec3(.2,.17,.24);
-    float F=pow(1.-n.z,2.2);
+    float F=P(1.-n.z,2.2);
     // visible sculpture silhouette inside the bubble
     float rim=exp(-abs(sR)/(S*.007));
     rim*=SS(.15,.6,uMorph);
     vec3 rimC=uHeroType>.5?vec3(1.,.28,.32):vec3(.7,.6,1.);
     vec3 wrapped=glass(under,n,h0,uHeroType,q/(R*1.25),.37,tt);
-    float edgeI=pow(1.-h0,2.2)*(.6+.4*rip.x*2.);
+    float edgeI=P(1.-h0,2.2)*(.6+.4*rip.x*2.);
     wrapped+=(uHeroType>.5?film(edgeI*1.4+rip.y*1.5+tt*.05)*.6:vec3(.5)*.25)*edgeI;
     // venom: black glossy while engulfing, then settles to the bubble colour
     vec3 venom=vec3(.01,.008,.014)+shade(n,0.,q/(R*1.25),.9,tt)*.9;
@@ -397,7 +404,7 @@ void main(){
       float mv=fbm(w*1.7);
       float sk=fbm(vec2(w.x*8.,w.y*1.5)+mv*3.);
       vec3 rb=.5+.5*cos(6.2832*(mv*2.6+sk*.9+t*.05+vec3(0.,.33,.67)));
-      rb=pow(rb,vec3(1.3))*1.15;
+      rb=P(rb,vec3(1.3))*1.15;
       if(uHeroType<.5) rb=vec3(dot(rb,vec3(.3,.45,.25)))*vec3(.95,.97,1.);
       vec3 filmC=under*.2+rb*(.3+.8*SS(.3,.7,mv));
       filmC=mix(filmC,under*.55+vec3(.06),SS(.5,.3,mv)*.55);   // clear patches
@@ -431,7 +438,7 @@ void main(){
     vec2 c=uHero.xy; float R=uHero.z; float S=R*2.35;
     if(length(p-c)<R*3.2){
       vec2 dh=normalize(p-uHit+1e-4);
-      float front=pow(uBurst,.85)*R*3.4;
+      float front=P(uBurst,.85)*R*3.4;
       vec3 acc=vec3(0.);
       for(int L=0;L<2;L++){
         float fl=float(L);
@@ -459,7 +466,7 @@ void main(){
     }
   }
   col+= (h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.018;
-  gl_FragColor=vec4(pow(max(col,0.),vec3(.95)),1.);
+  gl_FragColor=vec4(P(max(col,0.),vec3(.95)),1.);
 }
 </script>
 <script>
