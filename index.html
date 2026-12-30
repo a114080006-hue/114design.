@@ -17,13 +17,12 @@
   .snd{top:52px;right:26px;pointer-events:auto;font:inherit;font-size:11px;letter-spacing:.2em;color:#f3e9ee;
     background:rgba(10,8,20,.45);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 14px;min-height:34px;cursor:pointer}
   .snd[aria-pressed=false]{opacity:.5}
-  .cambtn{right:118px}
-  .cambtn[aria-pressed=false]{opacity:.75}
-  .campv{top:96px;right:26px;width:200px;border-radius:12px;overflow:hidden;opacity:0;transform:translateY(-6px);
-    transition:opacity .3s,transform .3s;background:rgba(10,8,20,.6);border:1px solid rgba(255,255,255,.2);box-shadow:0 8px 24px rgba(0,0,0,.35)}
-  .campv.on{opacity:1;transform:none}
-  .campv canvas{position:static;inset:auto;display:block;width:200px;height:150px}
-  .campv span{display:block;font-size:10px;letter-spacing:.12em;padding:5px 8px;opacity:.8;text-align:center}
+  .campv{top:18px;right:142px;width:128px;height:72px;padding:0;margin:0;border-radius:10px;overflow:hidden;pointer-events:auto;cursor:pointer;
+    background:#000;border:1px solid rgba(255,255,255,.25);box-shadow:0 6px 18px rgba(0,0,0,.35);font:inherit;color:#f3e9ee}
+  .campv canvas{position:static;inset:auto;display:block;width:100%;height:100%}
+  .campv span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:.12em;opacity:.7}
+  .campv.live span{display:none}
+  .campv:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #hand{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;z-index:3;pointer-events:none;
     background:radial-gradient(circle at 40% 35%,#ff8a8a,#ff1f2f 55%,#b0000c);box-shadow:0 0 18px 4px rgba(255,30,45,.65),0 0 0 2px rgba(255,255,255,.55);
     opacity:0;transition:opacity .35s,transform .12s;will-change:transform}
@@ -50,7 +49,7 @@
   .label .no{font-size:11px;letter-spacing:.35em;opacity:.6}
   .label .t{font-size:28px;font-weight:800;letter-spacing:.12em;margin:6px 0 4px}
   .label .a{font-size:13px;letter-spacing:.2em;opacity:.75}
-  @media (max-width:640px){.count{display:none}.snd{top:22px;right:14px}.cambtn{right:96px}.campv{top:64px;right:14px;width:150px}.campv canvas{width:150px;height:112px}.brand{left:18px;top:22px;font-size:9px;letter-spacing:.2em}.brand b{font-size:17px}.label{left:22px;bottom:80px}.label .t{font-size:21px}.hint{font-size:11px}}
+  @media (max-width:640px){.count{display:none}.snd{top:22px;right:14px}.campv{top:16px;right:94px;width:76px;height:44px}.brand{left:18px;top:22px;font-size:9px;letter-spacing:.2em}.brand b{font-size:17px}.label{left:22px;bottom:80px}.label .t{font-size:21px}.hint{font-size:11px}}
 </style>
 </head>
 <body>
@@ -58,8 +57,7 @@
 <div class="ui brand">ZBRUSH SCULPTURE EXHIBITION<b>變形蟲 MUTANT</b></div>
 <div class="ui count" id="count">30 WORKS</div>
 <button class="ui snd" id="snd" type="button" aria-pressed="true">聲音 開</button>
-<button class="ui snd cambtn" id="cambtn" type="button" aria-pressed="false">鏡頭 關</button>
-<div class="ui campv" id="campv" aria-hidden="true"><canvas id="camcv" width="200" height="150"></canvas><span>手掌移到框內控制紅點</span></div>
+<button class="ui campv" id="campv" type="button" title="鏡頭畫面：手掌移到虛線框內控制紅點"><canvas id="camcv" width="256" height="144"></canvas><span id="camtxt">點此開啟鏡頭</span></button>
 <div class="ui label" id="label"><div class="no" id="lno">WORK 01</div><div class="t" id="ltitle">作品名稱</div><div class="a" id="lauthor">作者姓名 ／ ZBrush</div></div>
 <div id="hand" aria-hidden="true"></div>
 <button class="ui handbtn" id="handbtn" type="button">開啟手勢感應</button>
@@ -825,9 +823,9 @@ const VER='0.10.14';
 const dot=document.getElementById('hand'), chip=document.getElementById('handchip');
 const btn=document.getElementById('handbtn'), stat=document.getElementById('handstat'); let running=false, statTimer=0;
 // small camera window: shows the viewer's own camera (mirrored), the area that maps to the screen, and the tracked palm
-const camBtn=document.getElementById('cambtn'), camPv=document.getElementById('campv'), camCv=document.getElementById('camcv'), camCx=camCv.getContext('2d');
-let camOn=false, camVideo=null, camHand=null;
-function paintCamBtn(){camBtn.textContent=camOn?'鏡頭 開':'鏡頭 關';camBtn.setAttribute('aria-pressed',camOn);camPv.classList.toggle('on',camOn&&!!camVideo);}
+const camPv=document.getElementById('campv'), camCv=document.getElementById('camcv'), camCx=camCv.getContext('2d');
+let camOn=true, camVideo=null, camHand=null;
+function paintCamBtn(){camPv.classList.toggle('live',!!camVideo); if(!camVideo){camCx.fillStyle='#000';camCx.fillRect(0,0,camCv.width,camCv.height);}}
 function drawCam(){
   if(!camOn||!camVideo||camVideo.readyState<2) return;
   const W=camCv.width,H=camCv.height,vw=camVideo.videoWidth||4,vh=camVideo.videoHeight||3;
@@ -841,10 +839,8 @@ function drawCam(){
   if(camHand){ camCx.fillStyle=camHand.fist?'#fff':'#ff1f2f'; camCx.strokeStyle='#fff'; camCx.lineWidth=2;
     camCx.beginPath(); camCx.arc(mx(camHand.x),my(camHand.y),6,0,6.2832); camCx.fill(); camCx.stroke(); }
 }
-try{ camOn=localStorage.getItem('mutantCam')==='on'; }catch(e){}
 paintCamBtn();
-camBtn.addEventListener('click',()=>{ camOn=!camOn; try{localStorage.setItem('mutantCam',camOn?'on':'off');}catch(e){}
-  paintCamBtn(); if(camOn&&!running) startHands(true); });
+camPv.addEventListener('click',()=>{ if(!running) startHands(true); });
 function say(msg,keep){stat.textContent='手勢感應：'+msg;stat.classList.add('on');clearTimeout(statTimer);if(!keep)statTimer=setTimeout(()=>stat.classList.remove('on'),9000);}
 const UA=navigator.userAgent, ANDROID=/Android/i.test(UA), INAPP=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK/i.test(UA);
 async function startHands(fromTap){
